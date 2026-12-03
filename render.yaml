@@ -11,10 +11,10 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # 下列三个变量请在 Render 控制台填入你自己的 Supabase 项目信息（见部署指南）
+      # 数据存储指向已配置好的 Supabase 云端数据库
       - key: DATA_BACKEND
         value: supabase
       - key: SUPABASE_URL
-        sync: false   # 需手动填写：https://<你的项目>.supabase.co
+        value: https://nunrxhcxwebjhiauryir.supabase.co
       - key: SUPABASE_KEY
-        sync: false   # 需手动填写：Supabase 的 anon/public key
+        value: sb_publishable_TEhgvixx7e_DChP0DFWuxA_i-C28Amz
