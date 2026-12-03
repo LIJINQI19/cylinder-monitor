@@ -1,0 +1,12 @@
+{
+  "name": "cylinder-monitor-online",
+  "version": "1.0.0",
+  "description": "Cylinder Monitor 在线协作版 - 云端存储与多人协作",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
