@@ -1,0 +1,121 @@
+
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cylinder Monitor & Axis of Assy.line（只读）</title>
+<style>
+  :root{--bg:#f3f5f9;--card:#fff;--line:#e6eaf1;--text:#1f2733;--muted:#7a8699;--blue:#1f5fbf;--blue-soft:#eaf2fc;--ok:#1e9e6a;--ok-bg:#e6f6ef;--fail:#d94848;--fail-bg:#fbecec;--na:#8a94a6;--na-bg:#eef1f5}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Noto Sans SC","Segoe UI",Calibri,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+  header{background:var(--blue);color:#fff;padding:16px 28px;position:sticky;top:0;z-index:10}
+  header .row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+  header h1{font-size:18px;font-weight:700}
+  header p{font-size:12px;opacity:.85;margin-top:3px}
+  .wrap{max-width:1100px;margin:0 auto;padding:22px 20px 60px}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+  .tab{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer;color:var(--muted)}
+  .tab.active{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+  .controls input{flex:1;min-width:180px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:14px}
+  .chips{display:flex;gap:8px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer;color:var(--muted)}
+  .chip.active{background:var(--blue-soft);color:var(--blue);border-color:#bcd6f5;font-weight:600}
+  .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .stat .num{font-size:26px;font-weight:700}
+  .stat .label{font-size:12px;color:var(--muted);margin-top:4px}
+  .stat.ok .num{color:var(--ok)} .stat.fail .num{color:var(--fail)} .stat.na .num{color:var(--na)}
+  .group{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:18px;overflow:hidden}
+  .group-head{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;background:#fafbfe}
+  .group-head .station{font-weight:700;font-size:14px}
+  .group-head .count{font-size:12px;color:var(--muted)}
+  .comp{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;padding:11px 18px;border-top:1px solid var(--line)}
+  .comp:first-child{border-top:none}
+  .comp-name{font-size:14px}
+  .records{display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end}
+  .rec{display:flex;align-items:center;gap:8px;font-size:13px}
+  .badge{font-size:12px;padding:3px 10px;border-radius:6px;white-space:nowrap}
+  .badge.finished{background:var(--ok-bg);color:var(--ok)}
+  .badge.failed{background:var(--fail-bg);color:var(--fail)}
+  .badge.na{background:var(--na-bg);color:var(--na)}
+  .badge .d{opacity:.7;margin-right:5px}
+  .rec .val{color:var(--muted)} .rec .val b{color:var(--text)}
+  .empty{padding:40px;text-align:center;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="row"><div><h1>Cylinder Monitor & Axis of Assy.line</h1><p>只读查看版 · 状态与数值按日期区分</p></div></div></header>
+<div class="wrap">
+  <div class="tabs" id="tabs"></div>
+  <div class="controls">
+    <input id="search" type="text" placeholder="搜索 Cylinder 名称…">
+    <div class="chips">
+      <button class="chip active" data-f="all">全部</button>
+      <button class="chip" data-f="finished">完成</button>
+      <button class="chip" data-f="failed">失败</button>
+      <button class="chip" data-f="other">其他</button>
+    </div>
+  </div>
+  <div class="summary" id="summary"></div>
+  <div id="content"></div>
+</div>
+<script>
+const state = /*__DATA__*/[];
+
+let activeTab = 0, filter = "all", query = "";
+function latestStatus(c){ const r=c.records[c.records.length-1]; return r? r.status : null; }
+function esc(s){ return String(s==null?"":s).replace(/[&<>]/g, m=>({"&":"&amp;","<":"&lt;","&gt;":"&gt;"}[m])); }
+function badge(status, date){
+  let cls = status==="finished" ? "finished" : status==="failed" ? "failed" : "na";
+  return `<span class="badge ${cls}">${date?`<span class="d">${esc(date)}</span>`:""}${esc(status||"—")}</span>`;
+}
+function renderTabs(){
+  document.getElementById("tabs").innerHTML = state.map((l,i)=>
+    `<button class="tab ${i===activeTab?"active":""}" onclick="setTab(${i})">${l.name}</button>`).join("");
+}
+function setTab(i){ activeTab=i; render(); }
+function renderSummary(){
+  const line = state[activeTab];
+  let total=0, ok=0, fail=0, other=0;
+  line.groups.forEach(g=>g.components.forEach(c=>{ total++; const s=latestStatus(c);
+    if(s==="finished") ok++; else if(s==="failed") fail++; else other++; }));
+  const stats=[{num:total,label:"组件总数",cls:""},{num:ok,label:"完成 finished",cls:"ok"},{num:fail,label:"失败 failed",cls:"fail"},{num:other,label:"未判定",cls:"na"}];
+  document.getElementById("summary").innerHTML = stats.map(s=>
+    `<div class="stat ${s.cls}"><div class="num">${s.num}</div><div class="label">${s.label}</div></div>`).join("");
+}
+function compRow(c){
+  const recs = c.records.map(r=>`<div class="rec">${badge(r.status, r.date)}<span class="val">${r.value==null?"—":`<b>${r.value}</b>`}</span></div>`).join("");
+  return `<div class="comp"><div class="comp-name">${esc(c.name)}</div><div class="records">${recs}</div></div>`;
+}
+function render(){
+  renderTabs(); renderSummary();
+  const line = state[activeTab];
+  const q = query.trim().toLowerCase();
+  let html = "";
+  line.groups.forEach(g=>{
+    const comps = g.components.filter(c=>{
+      const s=latestStatus(c);
+      if(filter==="finished" && s!=="finished") return false;
+      if(filter==="failed" && s!=="failed") return false;
+      if(filter==="other" && (s==="finished"||s==="failed")) return false;
+      if(q && !c.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if(!comps.length) return;
+    html += `<div class="group"><div class="group-head"><span class="station">${esc(g.station)}</span><span class="count">${comps.length} 项</span></div>${comps.map(compRow).join("")}</div>`;
+  });
+  document.getElementById("content").innerHTML = html || `<div class="empty">没有符合条件的 Cylinder</div>`;
+}
+document.getElementById("search").addEventListener("input", e=>{ query=e.target.value; render(); });
+document.querySelectorAll(".chip").forEach(ch=>{
+  ch.addEventListener("click",()=>{
+    document.querySelectorAll(".chip").forEach(x=>x.classList.remove("active"));
+    ch.classList.add("active"); filter=ch.dataset.f; render();
+  });
+});
+render();
+%%CLOSE_SCRIPT%%
+
