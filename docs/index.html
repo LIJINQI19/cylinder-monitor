@@ -199,7 +199,7 @@
 <script src="js/cm-supabase.js"></script>
 <script>
 const $ = s => document.querySelector(s);
-function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
+function toast(msg,ms){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),ms||2200); }
 function fmt(ts){ const d=new Date(ts); const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
 
@@ -356,11 +356,23 @@ async function handleFile(file){
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf);
     const state = CMImporter.buildState(wb);
-    if(!state.length){ toast('未在文件中识别到有效数据'); return; }
+    const rep = CMImporter.parseWorkbook.lastReport;
+    if(!state.length){
+      const why = (rep && rep.totals.warnings.length) ? '\n\n' + rep.totals.warnings.join('\n') : '';
+      toast('未识别到有效数据', 3000);
+      alert('未在文件中识别到有效数据。' + why + '\n\n提示：表格里需有一列组件/部件名称（表头含“组件/Component”等字样，或各行内容基本不同）。');
+      return;
+    }
+    const t = rep.totals;
+    if(t.warnings.length) console.warn('Excel 识别警告:', t.warnings);
     const name = $('#newName').value.trim() || file.name.replace(/\.[^.]+$/,'');
     try{
       const doc = await CM.createDoc(name, state);
-      if(doc){ toast(`已上传：${state.reduce((a,l)=>a+l.groups.length,0)} 个工位`); $('#newName').value=''; window.open('editor.html?id='+encodeURIComponent(doc.id),'_blank'); loadDocs(); }
+      if(doc){
+        toast(`识别成功：${t.lines} 条产线 · ${t.components} 个组件 · ${t.records} 条记录，已存入云端`, 4000);
+        if(t.warnings.length) setTimeout(()=>alert('部分工作表未能完整自动识别：\n\n' + t.warnings.join('\n') + '\n\n已识别的部分已导入，可在编辑页中补充或手动录入。'), 300);
+        $('#newName').value=''; window.open('editor.html?id='+encodeURIComponent(doc.id),'_blank'); loadDocs();
+      }
       else toast('上传失败');
     }catch(e2){ toast('上传失败：'+e2.message); }
   }catch(e){ console.error(e); toast('解析失败：'+e.message); }
