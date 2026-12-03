@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cylinder Monitor & Axis of Assy.line</title>
+<style>
+  :root{
+    --bg:#f3f5f9;--card:#fff;--line:#e6eaf1;--text:#1f2733;--muted:#7a8699;
+    --blue:#1f5fbf;--blue-soft:#eaf2fc;--ok:#1e9e6a;--fail:#d94848;--na:#8a94a6;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Noto Sans SC","Segoe UI",Calibri,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+  header{background:var(--blue);color:#fff;padding:18px 28px}
+  header .row{max-width:1100px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+  header h1{font-size:19px;font-weight:700}
+  header p{font-size:12px;opacity:.85;margin-top:4px}
+  .header-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .header-actions a{color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:8px;padding:7px 14px;font-size:13px;text-decoration:none}
+  .header-actions a:hover{background:rgba(255,255,255,.15)}
+  /* 在线访客头像 */
+  .presence{display:flex;align-items:center;gap:8px;padding-left:10px;border-left:1px solid rgba(255,255,255,.3)}
+  .presence .avatars{display:flex;align-items:center}
+  .presence .av{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;border:2px solid #fff;margin-left:-8px;position:relative;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+  .presence .av:first-child{margin-left:0}
+  .presence .av .tip{display:none;position:absolute;top:36px;right:0;background:#1f2733;color:#fff;font-size:12px;font-weight:500;padding:6px 10px;border-radius:7px;white-space:nowrap;z-index:50;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+  .presence .av .tip b{display:block;font-size:11px;font-weight:400;opacity:.8}
+  .presence .av:hover .tip{display:block}
+  .presence .online-num{font-size:12px;opacity:.9;white-space:nowrap}
+  .wrap{max-width:1100px;margin:0 auto;padding:26px 20px 60px}
+  .hero{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:24px}
+  .hero h2{font-size:16px;margin-bottom:4px}
+  .hero .sub{font-size:13px;color:var(--muted);margin-bottom:18px}
+  .upload-row{display:flex;gap:12px;flex-wrap:wrap;align-items:stretch}
+  .drop{flex:2;min-width:280px;border:2px dashed #bcd6f5;background:var(--blue-soft);border-radius:12px;padding:22px;text-align:center;cursor:pointer;transition:.15s}
+  .drop:hover,.drop.over{background:#dceafb;border-color:var(--blue)}
+  .drop .ico{font-size:30px}
+  .drop .t{font-size:14px;font-weight:600;margin-top:6px}
+  .drop .d{font-size:12px;color:var(--muted);margin-top:4px}
+  .drop input{display:none}
+  .create{flex:1;min-width:240px;display:flex;flex-direction:column;gap:12px;justify-content:center}
+  .create input{border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:14px}
+  .btn{border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:9px;padding:10px 16px;font-size:14px;cursor:pointer;font-weight:600}
+  .btn:hover{opacity:.92}
+  .btn.ghost{background:#fff;color:var(--blue)}
+  .sample-btns{display:flex;gap:10px;flex-wrap:wrap}
+  .sample-btns .btn{flex:1;min-width:130px}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .sec-head{display:flex;justify-content:space-between;align-items:center;margin:4px 0 14px}
+  .sec-head h2{font-size:16px}
+  .sec-head span{font-size:12px;color:var(--muted)}
+  .docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .doc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;transition:.15s;cursor:pointer}
+  .doc:hover{box-shadow:0 8px 24px rgba(20,40,80,.1);transform:translateY(-1px);border-color:#bcd6f5}
+  .doc .open-hint{font-size:11px;color:var(--muted);margin-top:14px;opacity:.8}
+  /* 文档右键菜单 */
+  .ctx-menu{position:fixed;z-index:150;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(20,40,80,.2);padding:6px;min-width:160px;display:none}
+  .ctx-menu.show{display:block}
+  .ctx-menu button{display:flex;align-items:center;gap:9px;width:100%;border:none;background:none;text-align:left;padding:9px 12px;font-size:13px;border-radius:6px;cursor:pointer;color:var(--text)}
+  .ctx-menu button:hover{background:var(--blue-soft);color:var(--blue)}
+  .ctx-menu button .ic{width:18px;text-align:center;flex-shrink:0}
+  .ctx-menu button.danger:hover{background:#fbecec;color:var(--fail)}
+  .ctx-menu .sep{height:1px;background:var(--line);margin:5px 0}
+  .doc .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .doc .name{font-size:15px;font-weight:700;word-break:break-word}
+  .doc .badge{font-size:11px;padding:3px 9px;border-radius:6px;white-space:nowrap}
+  .badge.edit{background:var(--blue-soft);color:var(--blue)}
+  .badge.readonly{background:#eef1f5;color:var(--na)}
+  .doc .meta{font-size:12px;color:var(--muted);margin:10px 0 4px}
+  .doc .counts{font-size:12px;color:var(--muted)}
+  .doc .counts b{color:var(--text)}
+  .doc .actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+  .doc .actions button,.doc .actions a{font-size:12px;padding:7px 11px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--text);cursor:pointer;text-decoration:none}
+  .doc .actions .open{border-color:var(--blue);background:var(--blue);color:#fff}
+  .doc .actions .del:hover{border-color:var(--fail);color:var(--fail)}
+  .doc .actions .sample-icon{border-color:#c2255c;color:#c2255c;font-weight:600}
+  .doc .actions .sample-icon:hover{background:#c2255c;color:#fff}
+  /* 示例选择弹层 */
+  .sheet-mask{display:none;position:fixed;inset:0;background:rgba(20,40,80,.45);z-index:200;align-items:center;justify-content:center;padding:24px}
+  .sheet-mask.show{display:flex}
+  .sheet{background:#fff;border-radius:16px;max-width:420px;width:100%;padding:24px;box-shadow:0 20px 60px rgba(20,40,80,.3)}
+  .sheet h3{font-size:16px;margin-bottom:6px}
+  .sheet .desc{font-size:13px;color:var(--muted);margin-bottom:18px;line-height:1.6}
+  .sheet .opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:11px;padding:14px;margin-bottom:10px;cursor:pointer;transition:.15s}
+  .sheet .opt:hover{border-color:var(--blue);background:var(--blue-soft)}
+  .sheet .opt .ic{width:38px;height:38px;border-radius:10px;background:var(--blue-soft);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+  .sheet .opt .txt b{font-size:14px;display:block}
+  .sheet .opt .txt span{font-size:12px;color:var(--muted)}
+  .sheet .cancel{border:none;background:none;color:var(--muted);font-size:13px;cursor:pointer;width:100%;padding:8px;margin-top:4px}
+  /* YES/NO 确认弹窗 */
+  .confirm-box{text-align:center;padding:8px 4px 4px}
+  .confirm-box .big-ic{font-size:42px;line-height:1;margin-bottom:14px}
+  .confirm-box h3{font-size:17px;margin-bottom:8px}
+  .confirm-box .desc{font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:22px}
+  .confirm-box .btns{display:flex;gap:12px;justify-content:center}
+  .confirm-box .btns button{flex:1;max-width:150px;padding:11px 0;border-radius:9px;font-size:14px;font-weight:700;cursor:pointer;transition:.15s}
+  .confirm-box .btn-no{border:1px solid var(--line);background:#fff;color:var(--text)}
+  .confirm-box .btn-no:hover{background:#f3f5f9}
+  .confirm-box .btn-yes{border:1px solid #c2255c;background:#c2255c;color:#fff}
+  .confirm-box .btn-yes:hover{background:#a61e4d}
+  .empty{text-align:center;color:var(--muted);padding:48px 20px;background:var(--card);border:1px solid var(--line);border-radius:14px;font-size:14px}
+  .tip{margin-top:26px;background:var(--blue-soft);border:1px solid #bcd6f5;border-radius:12px;padding:16px 18px;font-size:13px;line-height:1.9;color:#33506f}
+  .tip b{color:var(--blue)}
+  .toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#1f2733;color:#fff;padding:11px 20px;border-radius:9px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:99}
+  .toast.show{opacity:1}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.5);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <div><h1>Cylinder Monitor & Axis of Assy.line</h1><p>上传 Excel 到云端，分享链接让多人同时查看与修改</p></div>
+    <div class="header-actions">
+      <div class="presence" id="presence" title="当前在线访问文档中心的人">
+        <div class="avatars" id="avatars"></div>
+        <span class="online-num" id="onlineNum"></span>
+      </div>
+      <a href="/original" target="_blank">单机版预览</a>
+      <a href="/original.html" download>下载原版 HTML</a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="hero">
+    <h2>新建监控文档</h2>
+    <div class="sub">支持上传原始宽表或导出的扁平表（Line / Unit / Component / 日期 / 状态 / 数值），系统自动解析入库</div>
+    <div class="upload-row">
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept=".xlsx,.xls,.csv">
+        <div class="ico">📄</div>
+        <div class="t">点击或拖拽上传 Excel</div>
+        <div class="d">上传后立即解析并保存到云端，生成可协作的文档</div>
+      </label>
+      <div class="create">
+        <input type="text" id="newName" placeholder="文档名称（留空则使用示例默认名）">
+        <div class="sample-btns">
+          <button class="btn ghost" id="btnCylinder" title="IPB2 Cylinder 示例数据">载入 IPB2 Cylinder</button>
+          <button class="btn ghost" id="btnAxis" title="IPB2 Axis 示例数据">载入 IPB2 Axis</button>
+        </div>
+        <button class="btn ghost" id="btnBlank">新建空白文档</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec-head"><h2>我的云端文档</h2><span id="docCount"></span></div>
+  <div class="docs" id="docs"></div>
+
+  <div class="tip">
+    <b>使用说明：</b>本页是文档中心，可上传 Excel、新建空白文档，或一键载入「示例数据」，所有数据保存在云端。<br>
+    <b>示例数据：</b>点击「载入 IPB2 Cylinder」或「载入 IPB2 Axis」可生成对应的初始示例文档，之后可继续上传其他产线的 Excel 补充数据；也可上传自己的 Excel（支持 Line / Unit / Component / 日期 / 状态 / 数值 格式）。<br>
+    <b>查看与协作：</b>点「打开」进入文档，顶部可切换数据总览 / 数据修改、生成只读网页、复制协作链接；修改后点「💾 保存」或按 Ctrl+S 写入云端，同事打开同一链接即可查看与修改。<br>
+    <b>单机版：</b>右上角可预览或下载原版单文件 HTML，数据仅存浏览器本地。
+  </div>
+</div>
+
+<div class="ctx-menu" id="docMenu">
+  <button onclick="menuOpen()"><span class="ic">📂</span>打开文档</button>
+  <button onclick="menuRename()"><span class="ic">✏️</span>重命名</button>
+  <button onclick="menuSample()"><span class="ic">🗂</span>示例内容</button>
+  <button onclick="menuCopy()"><span class="ic">🔗</span>复制协作链接</button>
+  <div class="sep"></div>
+  <button class="danger" onclick="menuDelete()"><span class="ic">🗑</span>删除</button>
+</div>
+
+<div class="sheet-mask" id="sampleSheet" onclick="if(event.target===this)closeSampleSheet()">
+  <div class="sheet">
+    <h3>更改文档内容为示例数据</h3>
+    <p class="desc" id="sheetDocName"></p>
+    <button class="opt" onclick="applySample('cylinder')">
+      <span class="ic">🛢️</span>
+      <span class="txt"><b>IPB2 Cylinder</b><span>IPB2 Cylinder 初始示例数据</span></span>
+    </button>
+    <button class="opt" onclick="applySample('axis')">
+      <span class="ic">⚙️</span>
+      <span class="txt"><b>IPB2 Axis</b><span>IPB2 Axis 初始示例数据</span></span>
+    </button>
+    <button class="cancel" onclick="closeSampleSheet()">取消</button>
+  </div>
+</div>
+
+<div class="sheet-mask" id="confirmSheet" onclick="if(event.target===this)closeConfirm()">
+  <div class="sheet" style="max-width:380px">
+    <div class="confirm-box">
+      <div class="big-ic">⚠️</div>
+      <h3>确认修改为示例版吗？</h3>
+      <p class="desc" id="confirmDesc"></p>
+      <div class="btns">
+        <button class="btn-no" onclick="closeConfirm()">NO</button>
+        <button class="btn-yes" onclick="confirmApply()">YES</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/js/xlsx.full.min.js"></script>
+<script src="/js/importer.js"></script>
+<script src="/js/sample-data.js"></script>
+<script src="/js/axis-data.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
+function fmt(ts){ const d=new Date(ts); const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
+
+/* ===== 文档中心在线访客 ===== */
+const clientId = localStorage.getItem('cm_client') || (()=>{ const v='c_'+Math.random().toString(36).slice(2)+Date.now().toString(36); localStorage.setItem('cm_client',v); return v; })();
+const USER_COLORS = ['#1f5fbf','#e8590c','#1e9e6a','#7048e8','#c2255c','#087f5b','#e67700','#364fc7','#a61e4d','#0c8599','#5f3dc4','#2b8a3e'];
+function hashStr(s){ let h=0; for(let i=0;i<s.length;i++){ h=(h*31+s.charCodeAt(i))>>>0; } return h; }
+const myName = localStorage.getItem('cm_uname') || (()=>{ const v='访客'+clientId.slice(-3).toUpperCase(); localStorage.setItem('cm_uname',v); return v; })();
+const myColor = localStorage.getItem('cm_ucolor') || (()=>{ const v=USER_COLORS[hashStr(clientId)%USER_COLORS.length]; localStorage.setItem('cm_ucolor',v); return v; })();
+function avInitial(name){ const s=String(name||'访').trim(); return s?s.slice(0,1).toUpperCase():'访'; }
+function renderPresence(users){
+  if(!Array.isArray(users)) return;
+  users.sort((a,b)=> (a.clientId===clientId?-1:0)-(b.clientId===clientId?1:0));
+  $('#avatars').innerHTML = users.slice(0,8).map(u=>{
+    const me=u.clientId===clientId;
+    return `<div class="av" style="background:${u.color}">${esc(avInitial(u.name))}<span class="tip">${esc(u.name)}${me?'（我）':''}<b>正在文档中心</b></span></div>`;
+  }).join('');
+  const extra = users.length>8 ? `<div class="av" style="background:#8a94a6">+${users.length-8}<span class="tip">还有 ${users.length-8} 人在线</span></div>` : '';
+  $('#avatars').innerHTML += extra;
+  $('#onlineNum').textContent = users.length ? `${users.length} 人在线` : '';
+}
+async function heartbeat(){
+  try{
+    const r = await fetch('/api/docs/__lobby__/presence',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({clientId, name:myName, color:myColor, view:'view', loc:'文档中心'})
+    });
+    const j = await r.json();
+    if(j.users) renderPresence(j.users);
+  }catch(e){}
+}
+window.addEventListener('beforeunload', ()=>{
+  try{ navigator.sendBeacon('/api/docs/__lobby__/presence', new Blob([JSON.stringify({_leave:true,clientId})],{type:'application/json'})); }catch(e){}
+});
+
+/* ===== 更改文档内容为示例数据 ===== */
+let sampleTargetId = null, pendingKind = null;
+function openSampleSheet(id){
+  sampleTargetId = id; pendingKind = null;
+  const d = docs.find(x=>x.id===id);
+  $('#sheetDocName').textContent = `将「${d?d.name:'此文档'}」的内容替换为以下示例数据（原有内容会被覆盖，操作不可撤销）`;
+  $('#sampleSheet').classList.add('show');
+}
+function closeSampleSheet(){ $('#sampleSheet').classList.remove('show'); sampleTargetId=null; pendingKind=null; }
+/* 选中示例后，弹 YES/NO 防误触确认 */
+function applySample(kind){
+  if(!sampleTargetId) return;
+  pendingKind = kind;
+  const d = docs.find(x=>x.id===sampleTargetId);
+  const label = kind==='axis' ? 'IPB2 Axis' : 'IPB2 Cylinder';
+  $('#confirmDesc').textContent = `将「${d?d.name:'此文档'}」的内容替换为「${label}」，原有内容会被覆盖且不可撤销。文档名称会保持为「${d?d.name:'当前名称'}」不变。`;
+  $('#sampleSheet').classList.remove('show');
+  $('#confirmSheet').classList.add('show');
+}
+function closeConfirm(){ $('#confirmSheet').classList.remove('show'); pendingKind=null; }
+async function confirmApply(){
+  if(!sampleTargetId || !pendingKind) return;
+  const kind = pendingKind;
+  const targetId = sampleTargetId;
+  // 替换前从服务端实时读取当前名称，避免多标签页/多实例下的本地缓存过期导致名称被改回
+  let keepName = '';
+  try{
+    const cur0 = await (await fetch('/api/docs/'+targetId)).json();
+    if(cur0.doc) keepName = cur0.doc.name;
+  }catch(e){}
+  if(!keepName){ const d0 = docs.find(x=>x.id===targetId); keepName = d0 ? d0.name : ''; }
+  const data = kind==='axis' ? window.AXIS_DATA : window.SAMPLE_DATA;
+  if(!data || !data.length){ toast('示例数据未加载成功'); closeConfirm(); return; }
+  $('#confirmSheet').classList.remove('show');
+  const r = await fetch('/api/docs/'+targetId+'/op',{
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({clientId, uid:clientId+'_'+Date.now(), op:{k:'replace', v:data}})
+  });
+  const j = await r.json();
+  if(j.ok){
+    // 兜底：无论服务端是否发生名称回退，都把文档名恢复为替换前的自定义名称
+    if(keepName){
+      try{
+        const cur = await (await fetch('/api/docs/'+targetId)).json();
+        if(cur.doc && cur.doc.name !== keepName){
+          await fetch('/api/docs/'+targetId,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:keepName})});
+        }
+      }catch(e){}
+    }
+    toast('内容已更改为示例数据，文档名称保持不变'); closeSampleSheet(); loadDocs();
+  }
+  else toast('更改失败：'+(j.reason||'未知错误'));
+}
+
+let docs = [];
+async function loadDocs(){
+  try{
+    const r = await fetch('/api/docs'); const j = await r.json();
+    docs = j.docs || []; renderDocs();
+  }catch(e){ toast('加载文档列表失败'); }
+}
+function renderDocs(){
+  $('#docCount').textContent = `共 ${docs.length} 个`;
+  const box = $('#docs');
+  if(!docs.length){ box.innerHTML = '<div class="empty" style="grid-column:1/-1">还没有文档，上传一个 Excel 或新建空白文档开始吧</div>'; return; }
+  box.innerHTML = docs.map(d=>`
+    <div class="doc" onclick="openDoc('${d.id}')" oncontextmenu="showDocMenu(event,'${d.id}')" title="点击打开 · 右键更多操作">
+      <div class="top">
+        <div class="name">${esc(d.name)}</div>
+        <span class="badge ${d.mode==='readonly'?'readonly':'edit'}">${d.mode==='readonly'?'只读':'可编辑'}</span>
+      </div>
+      <div class="meta">更新于 ${fmt(d.updatedAt)} · 版本 v${d.rev}</div>
+      <div class="counts"><b>${d.counts.lines}</b> 条产线 · <b>${d.counts.groups}</b> 个工位 · <b>${d.counts.components}</b> 个组件</div>
+      <div class="open-hint">点击打开 · 右键更多操作</div>
+    </div>`).join('');
+}
+/* ===== 文档卡片：点击打开 / 右键菜单 ===== */
+let menuDocId = null;
+function openDoc(id){ window.open('/e/'+id,'_blank'); }
+function showDocMenu(ev, id){
+  ev.preventDefault(); ev.stopPropagation();
+  menuDocId = id;
+  const m = $('#docMenu');
+  m.classList.add('show');
+  // 定位在鼠标附近，避免超出视口
+  const x = Math.min(ev.clientX, window.innerWidth - 180);
+  const y = Math.min(ev.clientY, window.innerHeight - 230);
+  m.style.left = Math.max(4,x)+'px';
+  m.style.top = Math.max(4,y)+'px';
+}
+function hideDocMenu(){ $('#docMenu').classList.remove('show'); menuDocId=null; }
+document.addEventListener('click', ()=>hideDocMenu());
+document.addEventListener('scroll', ()=>hideDocMenu(), true);
+function menuOpen(){ if(menuDocId) openDoc(menuDocId); hideDocMenu(); }
+function menuRename(){ const id=menuDocId; hideDocMenu(); if(id) renameDoc(id); }
+function menuSample(){ const id=menuDocId; hideDocMenu(); if(id) openSampleSheet(id); }
+function menuCopy(){ const id=menuDocId; hideDocMenu(); if(id) copyLink(id); }
+function menuDelete(){ const id=menuDocId; hideDocMenu(); if(id) delDoc(id); }
+
+function linkOf(id){ return location.origin + '/e/' + id; }
+function copyLink(id){
+  const link = linkOf(id);
+  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(link).then(()=>toast('协作链接已复制')).catch(()=>fallbackCopy(link)); }
+  else fallbackCopy(link);
+}
+function fallbackCopy(text){ const ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy'); toast('协作链接已复制');}catch(e){toast('复制失败，请手动复制');} ta.remove(); }
+async function renameDoc(id){
+  const d = docs.find(x=>x.id===id);
+  if(!d) return;
+  const name = prompt('请输入新的文档名称：', d.name);
+  if(name===null) return;
+  const val = name.trim();
+  if(!val){ toast('名称不能为空'); return; }
+  if(val===d.name) return;
+  const r = await fetch('/api/docs/'+id, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:val})});
+  if(r.ok){ toast('已重命名'); loadDocs(); } else toast('重命名失败');
+}
+async function delDoc(id){
+  const d = docs.find(x=>x.id===id);
+  if(!confirm(`确定删除「${d?d.name:''}」吗？此操作不可恢复。`)) return;
+  const r = await fetch('/api/docs/'+id, {method:'DELETE'});
+  if(r.ok){ toast('已删除'); loadDocs(); } else toast('删除失败');
+}
+
+async function loadSample(kind){
+  const cfg = kind==='axis'
+    ? { data: window.AXIS_DATA, defaultName: 'IPB2 Axis' }
+    : { data: window.SAMPLE_DATA, defaultName: 'IPB2 Cylinder' };
+  if(!cfg.data || !cfg.data.length){ toast('示例数据未加载成功'); return; }
+  const name = $('#newName').value.trim() || cfg.defaultName;
+  const r = await fetch('/api/docs', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name, data:cfg.data})});
+  const j = await r.json();
+  if(j.doc){ toast(name+' 已存入云端'); window.open('/e/'+j.doc.id,'_blank'); loadDocs(); $('#newName').value=''; }
+  else toast('创建失败');
+}
+$('#btnCylinder').addEventListener('click', ()=>loadSample('cylinder'));
+$('#btnAxis').addEventListener('click', ()=>loadSample('axis'));
+
+$('#btnBlank').addEventListener('click', async ()=>{
+  const name = $('#newName').value.trim() || '未命名监控文档';
+  const blank = [{ name:'LOOP A', groups:[{ station:'—', components:[] }] }];
+  const r = await fetch('/api/docs', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name, data:blank})});
+  const j = await r.json();
+  if(j.doc){ window.open('/e/'+j.doc.id, '_blank'); $('#newName').value=''; toast('已创建空白文档'); loadDocs(); }
+});
+
+const drop = $('#drop'), fileInput = $('#file');
+['dragenter','dragover'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop', ev=>{ if(ev.dataTransfer.files[0]) handleFile(ev.dataTransfer.files[0]); });
+fileInput.addEventListener('change', ev=>{ if(ev.target.files[0]) handleFile(ev.target.files[0]); });
+
+async function handleFile(file){
+  toast('正在解析 Excel…');
+  try{
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf);
+    const state = CMImporter.buildState(wb);
+    if(!state.length){ toast('未在文件中识别到有效数据'); return; }
+    const name = $('#newName').value.trim() || file.name.replace(/\.[^.]+$/,'');
+    const r = await fetch('/api/docs', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name, data:state})});
+    const j = await r.json();
+    if(j.doc){ toast(`已上传：${state.reduce((a,l)=>a+l.groups.length,0)} 个工位`); $('#newName').value=''; window.open('/e/'+j.doc.id,'_blank'); loadDocs(); }
+    else toast('上传失败');
+  }catch(e){ console.error(e); toast('解析失败：'+e.message); }
+  fileInput.value='';
+}
+
+loadDocs();
+heartbeat();
+setInterval(heartbeat,4000);
+</script>
+</body>
+</html>
