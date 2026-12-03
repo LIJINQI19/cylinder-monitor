@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cylinder Monitor & Axis of Assy.line</title>
+<style>
+  :root{
+    --bg:#f3f5f9;--card:#fff;--line:#e6eaf1;--text:#1f2733;--muted:#7a8699;
+    --blue:#1f5fbf;--blue-soft:#eaf2fc;--ok:#1e9e6a;--ok-bg:#e6f6ef;--fail:#d94848;--fail-bg:#fbecec;--na:#8a94a6;--na-bg:#eef1f5;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Noto Sans SC","Segoe UI",Calibri,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+  header{background:var(--blue);color:#fff;padding:14px 28px;position:sticky;top:0;z-index:10}
+  header .row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+  header h1{font-size:18px;font-weight:700}
+  header .docinfo{font-size:13px;opacity:.92;margin-top:3px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .sync-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#7ee2b8;box-shadow:0 0 0 3px rgba(126,226,184,.25)}
+  .sync-dot.saving{background:#ffd36e;box-shadow:0 0 0 3px rgba(255,211,110,.25)}
+  .sync-dot.dirty{background:#ffa94d;box-shadow:0 0 0 3px rgba(255,169,77,.25)}
+  .sync-dot.err{background:#ff8a8a;box-shadow:0 0 0 3px rgba(255,138,138,.25)}
+  .nav button.save-btn{background:#fff;color:var(--blue);border-color:#fff;font-weight:700}
+  .nav button.save-btn.unsaved{background:#ffc107;color:#3a2a00;border-color:#ffc107;box-shadow:0 0 0 3px rgba(255,193,7,.3)}
+  .nav button.save-btn .badge{display:inline-block;background:#e8590c;color:#fff;border-radius:999px;font-size:11px;padding:0 6px;margin-left:5px;line-height:18px;min-width:18px;text-align:center}
+  .conflict-bar{display:none;background:#fff3bf;border:1px solid #ffe08a;color:#6b4b00;border-radius:10px;padding:11px 16px;font-size:13px;margin-bottom:16px;align-items:center;justify-content:space-between;gap:12px}
+  .conflict-bar button{border:1px solid #e8590c;background:#e8590c;color:#fff;border-radius:7px;padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap}
+  .nav{display:flex;gap:8px;flex-wrap:wrap}
+  .nav button,.nav a{border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;border-radius:8px;padding:7px 14px;font-size:13px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+  .nav button:hover,.nav a:hover{background:rgba(255,255,255,.15)}
+  .nav button.active{background:#fff;color:var(--blue);font-weight:600}
+  .nav button:disabled{opacity:.4;cursor:not-allowed}
+  /* 在线协作者头像 */
+  .presence{display:flex;align-items:center;gap:8px;margin-left:6px;padding-left:12px;border-left:1px solid rgba(255,255,255,.3)}
+  .presence .avatars{display:flex;align-items:center}
+  .presence .av{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;border:2px solid #fff;margin-left:-8px;cursor:default;position:relative;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+  .presence .av:first-child{margin-left:0}
+  .presence .av .tip{display:none;position:absolute;top:36px;right:0;background:#1f2733;color:#fff;font-size:12px;font-weight:500;padding:6px 10px;border-radius:7px;white-space:nowrap;z-index:50;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+  .presence .av .tip b{display:block;font-size:11px;font-weight:400;opacity:.8}
+  .presence .av:hover .tip{display:block}
+  .presence .online-num{font-size:12px;opacity:.9;white-space:nowrap}
+  .presence .edit-dot{position:absolute;bottom:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:#ffd36e;border:1.5px solid #fff}
+  .wrap{max-width:1100px;margin:0 auto;padding:22px 20px 60px}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+  .tab{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer;color:var(--muted)}
+  .tab.active{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
+  .tab-add{border-style:dashed;color:var(--blue);background:#f7faff}
+  .tab-add:hover{background:var(--blue-soft);border-color:var(--blue)}
+  .line-form label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  .line-form input{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14px}
+  .line-form .tip{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.6}
+  #lineModalYes.danger{background:var(--fail);border-color:var(--fail)}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+  .controls input{flex:1;min-width:180px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:14px}
+  .chips{display:flex;gap:8px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer;color:var(--muted)}
+  .chip.active{background:var(--blue-soft);color:var(--blue);border-color:#bcd6f5;font-weight:600}
+  .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .stat .num{font-size:26px;font-weight:700}
+  .stat .label{font-size:12px;color:var(--muted);margin-top:4px}
+  .stat.ok .num{color:var(--ok)} .stat.fail .num{color:var(--fail)} .stat.na .num{color:var(--na)}
+  .group{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:18px;overflow:hidden}
+  .group-head{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;background:#fafbfe}
+  .group-head .station{font-weight:700;font-size:14px}
+  .group-head .count{font-size:12px;color:var(--muted)}
+  .comp{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;padding:11px 18px;border-top:1px solid var(--line)}
+  .comp:first-child{border-top:none}
+  .comp-name{font-size:14px}
+  .records{display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end}
+  .rec{display:flex;align-items:center;gap:8px;font-size:13px}
+  .badge{font-size:12px;padding:3px 10px;border-radius:6px;white-space:nowrap}
+  .badge.finished{background:var(--ok-bg);color:var(--ok)}
+  .badge.failed{background:var(--fail-bg);color:var(--fail)}
+  .badge.na{background:var(--na-bg);color:var(--na)}
+  .badge .d{opacity:.7;margin-right:5px}
+  .rec .val{color:var(--muted)} .rec .val b{color:var(--text)}
+  .empty{padding:40px;text-align:center;color:var(--muted);font-size:14px}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+  .btn{border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer}
+  .btn.ghost{background:#fff;color:var(--blue)}
+  .toolbar select{border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px}
+  .table-wrap{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{background:#fafbfe;color:var(--muted);font-weight:600;text-align:left;white-space:nowrap}
+  td input[type=date],td input[type=number],td input[type=text],td select{border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:13px;width:100%}
+  td input[type=number]{max-width:90px}
+  .hint{font-size:12px;color:var(--muted)}
+  .ctx-menu{position:fixed;z-index:100;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(20,40,80,.18);padding:6px;min-width:150px;display:none}
+  .ctx-menu button{display:block;width:100%;border:none;background:none;text-align:left;padding:8px 12px;font-size:13px;border-radius:6px;cursor:pointer}
+  .ctx-menu button:hover{background:var(--blue-soft);color:var(--blue)}
+  .ctx-menu .sep{height:1px;background:var(--line);margin:5px 0}
+  .modal-mask{display:none;position:fixed;inset:0;background:rgba(20,40,80,.45);z-index:200;padding:24px;overflow:auto}
+  .modal{max-width:900px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;max-height:90vh}
+  .modal-head{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
+  .modal-head h3{font-size:15px}
+  .modal-body{padding:16px 20px;overflow:auto}
+  .modal-body textarea{width:100%;height:46vh;border:1px solid var(--line);border-radius:10px;padding:12px;font-family:Consolas,Monaco,monospace;font-size:12px;color:var(--text);resize:vertical}
+  .modal-foot{display:flex;gap:10px;justify-content:flex-end;padding:14px 20px;border-top:1px solid var(--line)}
+  .modal-close{border:none;background:none;font-size:20px;cursor:pointer;color:var(--muted)}
+  .toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#1f2733;color:#fff;padding:11px 20px;border-radius:9px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:300}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <div>
+      <h1>Cylinder Monitor & Axis of Assy.line</h1>
+      <div class="docinfo">
+        <span id="docName">加载中…</span>
+        <span class="sync-dot" id="syncDot" title="同步状态"></span>
+        <span id="syncText" style="opacity:.8;font-size:12px">已连接云端</span>
+        <span id="modeTag" style="background:rgba(255,255,255,.2);padding:2px 9px;border-radius:6px;font-size:12px">可编辑</span>
+      </div>
+    </div>
+    <div class="nav">
+      <button class="save-btn" id="btnSave" onclick="saveDoc()" title="保存 (Ctrl+S)">💾 保存</button>
+      <button id="navView" onclick="switchView('view')">数据总览</button>
+      <button id="navEdit" onclick="switchView('edit')">数据修改</button>
+      <button onclick="openReadonlyModal()" id="btnRO">生成只读版</button>
+      <button onclick="copyLink()" id="btnShare">复制协作链接</button>
+      <button onclick="toggleMode()" id="btnMode">设为只读</button>
+      <a href="./" title="返回文档中心">文档中心</a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="conflict-bar" id="conflictBar">
+    <span>⚠️ 有其他人在你编辑期间更新了云端文档。当前显示的是你的本地修改，尚未保存。保存将覆盖云端版本。</span>
+    <span><button onclick="saveDoc(true)">仍要保存</button> <button onclick="location.reload()" style="background:#fff;color:#e8590c">放弃本地修改并刷新</button></span>
+  </div>
+  <div id="view">
+    <div class="tabs" id="tabs"></div>
+    <div class="controls">
+      <input id="search" type="text" placeholder="搜索 Cylinder 名称…">
+      <div class="chips">
+        <button class="chip active" data-f="all">全部</button>
+        <button class="chip" data-f="finished">完成</button>
+        <button class="chip" data-f="failed">失败</button>
+        <button class="chip" data-f="other">其他</button>
+      </div>
+    </div>
+    <div class="summary" id="summary"></div>
+    <div id="content"></div>
+  </div>
+
+  <div id="edit" style="display:none">
+    <div class="toolbar" id="editToolbar">
+      <select id="editLineSel" onchange="setEditLine(this.value)"></select>
+      <button class="btn ghost" onclick="openLineModal('add')">＋ 新增产线</button>
+      <button class="btn ghost" onclick="openLineModal('rename',editLine)">重命名产线</button>
+      <button class="btn" onclick="addRecord()">新增记录</button>
+      <button class="btn ghost" onclick="exportXLSX()">导出 Excel</button>
+      <button class="btn ghost" onclick="document.getElementById('fileInput').click()">导入 Excel</button>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="onFilePick(event)">
+      <span class="hint">在数据行上右击，可选择“在上行添加 / 删除 / 在下行添加”。修改会自动保存到云端。</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Unit</th><th>Component</th><th>日期</th><th>状态</th><th>数值</th></tr></thead>
+        <tbody id="editBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="ctx-menu" id="ctxMenu">
+  <button onclick="ctxAction('up')">在上行添加</button>
+  <button onclick="ctxAction('down')">在下行添加</button>
+  <div class="sep"></div>
+  <button onclick="ctxAction('del')">删除</button>
+</div>
+
+<div class="ctx-menu" id="lineCtxMenu">
+  <button onclick="lineCtxAction('rename')">重命名产线</button>
+  <button onclick="lineCtxAction('add')">新增产线</button>
+  <div class="sep"></div>
+  <button onclick="lineCtxAction('del')">删除产线</button>
+</div>
+
+<div class="modal-mask" id="roModal">
+  <div class="modal">
+    <div class="modal-head"><h3>只读版网页代码（当前数据快照，无编辑入口）</h3><button class="modal-close" onclick="closeReadonlyModal()">×</button></div>
+    <div class="modal-body"><textarea id="roCode" readonly spellcheck="false"></textarea></div>
+    <div class="modal-foot">
+      <button class="btn ghost" onclick="copyReadonlyCode()">复制代码</button>
+      <button class="btn" onclick="downloadReadonlyHTML()">下载 .html</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="lineModal">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-head"><h3 id="lineModalTitle">新增产线</h3><button class="modal-close" onclick="closeLineModal()">×</button></div>
+    <div class="modal-body line-form">
+      <label id="lineModalLabel" for="lineModalInput">产线名称</label>
+      <input id="lineModalInput" type="text" maxlength="80" placeholder="例如：IPB2 Cylinder">
+      <div class="tip" id="lineModalTip"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" onclick="closeLineModal()">NO</button>
+      <button class="btn" id="lineModalYes" onclick="confirmLineModal()">YES</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/xlsx.full.min.js"></script>
+<script src="js/importer.js"></script>
+<script src="js/cm-supabase.js"></script>
+<script>
+/* ============ 文档与协作状态（静态版：直连 Supabase） ============ */
+const DOC_ID = new URLSearchParams(location.search).get('id') || '';
+let state = [];
+let docMeta = {};
+let serverRev = 0;
+let seen = new Set();
+const clientId = localStorage.getItem('cm_client') || (()=>{ const v='c_'+Math.random().toString(36).slice(2)+Date.now().toString(36); localStorage.setItem('cm_client',v); return v; })();
+/* 当前用户身份：随机昵称 + 头像色，存本地保持稳定 */
+const USER_COLORS = ['#1f5fbf','#e8590c','#1e9e6a','#7048e8','#c2255c','#087f5b','#e67700','#364fc7','#a61e4d','#0c8599','#5f3dc4','#2b8a3e'];
+function hashStr(s){ let h=0; for(let i=0;i<s.length;i++){ h=(h*31+s.charCodeAt(i))>>>0; } return h; }
+const myName = localStorage.getItem('cm_uname') || (()=>{ const v='访客'+clientId.slice(-3).toUpperCase(); localStorage.setItem('cm_uname',v); return v; })();
+const myColor = localStorage.getItem('cm_ucolor') || (()=>{ const v=USER_COLORS[hashStr(clientId)%USER_COLORS.length]; localStorage.setItem('cm_ucolor',v); return v; })();
+let roTemplateText = '';
+let activeTab=0, filter="all", query="", view="view", editLine=0, currentCtxIdx=null;
+let dirtyCount=0;          // 本地未保存的修改数
+let conflictMode=false;    // 云端已被他人更新，本地有未保存修改
+
+const $ = s=>document.querySelector(s);
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2000); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>]/g,m=>({"&":"&amp;","<":"&lt;","&gt;":"&gt;"}[m])); }
+function latestStatus(c){ const r=c.records[c.records.length-1]; return r?r.status:null; }
+
+/* ============ op 应用（与服务端一致） ============ */
+function normalizeRecord(r){ r=r||{}; return {date:r.date==null?'':String(r.date),status:r.status==null?'':String(r.status),value:(r.value===''||r.value==null)?null:Number(r.value)}; }
+function applyOp(data, op){
+  if(!op||typeof op!=='object') return false;
+  const p=op.p||[]; const get=(a,i)=>(Array.isArray(a)&&i>=0&&i<a.length)?a[i]:null;
+  switch(op.k){
+    case 'set':{
+      const ln=get(data,p[0]); if(!ln) return false;
+      const g=get(ln.groups,p[1]); if(!g) return false;
+      const c=get(g.components,p[2]); if(!c) return false;
+      const f=p[4];
+      if(p[3]===-1||p[3]==null){ if(f!=='component') return false; c.name=String(op.v==null?'':op.v); return true; }
+      const r=get(c.records,p[3]); if(!r) return false;
+      if(f==='date') r.date=String(op.v==null?'':op.v);
+      else if(f==='status') r.status=String(op.v==null?'':op.v);
+      else if(f==='value') r.value=(op.v===''||op.v==null)?null:Number(op.v);
+      else if(f==='component') c.name=String(op.v==null?'':op.v);
+      else return false;
+      return true;
+    }
+    case 'addRec':{
+      const ln=get(data,p[0]); if(!ln) return false;
+      const g=get(ln.groups,p[1]); if(!g) return false;
+      const c=get(g.components,p[2]); if(!c) return false;
+      if(!Array.isArray(c.records)) c.records=[];
+      const rec=normalizeRecord(op.v);
+      if(op.pos==='up') c.records.unshift(rec);
+      else if(op.pos==='down'&&Number.isInteger(op.idx)) c.records.splice(Math.max(0,op.idx),0,rec);
+      else c.records.push(rec);
+      return true;
+    }
+    case 'delRec':{
+      const ln=get(data,p[0]); if(!ln) return false;
+      const g=get(ln.groups,p[1]); if(!g) return false;
+      const c=get(g.components,p[2]); if(!c) return false;
+      if(!(p[3]>=0&&p[3]<c.records.length)) return false;
+      c.records.splice(p[3],1);
+      if(c.records.length===0){ g.components.splice(p[2],1); if(g.components.length===0) ln.groups.splice(p[1],1); }
+      return true;
+    }
+    case 'addComp':{
+      const ln=get(data,p[0]); if(!ln) return false;
+      let g=get(ln.groups,p[1]);
+      if(!g){ g={station:op.station||'—',components:[]}; ln.groups.push(g); }
+      if(!Array.isArray(g.components)) g.components=[];
+      g.components.push({name:op.v||'New_Component',records:[normalizeRecord(op.rec)]});
+      return true;
+    }
+    case 'addGroup':{
+      const ln=get(data,p[0]); if(!ln) return false;
+      if(!Array.isArray(ln.groups)) ln.groups=[];
+      ln.groups.push({station:op.v||'—',components:[]}); return true;
+    }
+    case 'setLine':{ const ln=get(data,p[0]); if(!ln) return false; if(op.oldName!=null&&String(ln.name)!==String(op.oldName)) return false; ln.name=String(op.v==null?'':op.v); return true; }
+    case 'addLine':{
+      if(!Array.isArray(data)) return false;
+      const name=String(op.v==null?'':op.v).trim(); if(!name) return false;
+      data.push({name:name.slice(0,80),groups:[]}); return true;
+    }
+    case 'delLine':{
+      const li=p[0];
+      if(!(Number.isInteger(li)&&li>=0&&li<data.length)) return false;
+      if(op.name!=null&&String(data[li].name)!==String(op.name)) return false;
+      data.splice(li,1); return true;
+    }
+    case 'setStation':{ const ln=get(data,p[0]); if(!ln) return false; const g=get(ln.groups,p[1]); if(!g) return false; g.station=String(op.v==null?'':op.v); return true; }
+    case 'replace':{
+      if(!Array.isArray(op.v)) return false;
+      data.length=0; op.v.forEach(l=>data.push(l)); return true;
+    }
+    default: return false;
+  }
+}
+function genUid(){ return clientId+'_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7); }
+function setSync(cls,text){ const d=$('#syncDot'); d.className='sync-dot'+(cls?' '+cls:''); $('#syncText').textContent=text; }
+function updateSaveUI(){
+  const btn=$('#btnSave');
+  if(dirtyCount>0){
+    btn.classList.add('unsaved');
+    btn.innerHTML='💾 保存 <span class="badge">'+dirtyCount+'</span>';
+    setSync('dirty',dirtyCount+' 处未保存修改');
+  }else{
+    btn.classList.remove('unsaved');
+    btn.innerHTML='💾 保存';
+    setSync('','已保存云端');
+  }
+}
+
+/* 本地立即应用 —— 只改本地，不自动保存（Office 式手动保存） */
+function commitOp(op){
+  const uid=genUid();
+  const ok=applyOp(state,op);
+  if(ok){ seen.add(uid); dirtyCount++; render(); updateSaveUI(); }
+  return ok;
+}
+
+/* 保存：把当前整份 state 作为一次快照提交到云端（静态版直连 Supabase） */
+async function saveDoc(force){
+  if(docMeta.mode==='readonly'){ toast('当前为只读模式，无法保存'); return; }
+  const btn=$('#btnSave');
+  btn.disabled=true; setSync('saving','保存中…');
+  try{
+    const j=await CM.saveDocData(DOC_ID, state, serverRev, force===true);
+    if(j.ok){
+      serverRev=j.rev; dirtyCount=0; conflictMode=false;
+      $('#conflictBar').style.display='none';
+      updateSaveUI(); toast('已保存到云端');
+    }else if(j.conflict){
+      conflictMode=true;
+      $('#conflictBar').style.display='flex';
+      setSync('dirty','云端已被他人更新');
+      toast('云端已被他人更新：可选择「仍要保存」覆盖，或放弃本地修改并刷新');
+    }else{
+      setSync('err','保存失败'); toast('保存失败：'+(j.reason||'请重试'));
+    }
+  }catch(e){ setSync('err','离线·保存失败'); toast('保存失败：网络异常'); }
+  btn.disabled=false;
+}
+
+/* 离开页面前提醒未保存修改 */
+window.addEventListener('beforeunload',e=>{
+  if(dirtyCount>0){ e.preventDefault(); e.returnValue=''; }
+});
+
+/* ============ 在线协作者头像（静态版暂不支持） ============ */
+async function heartbeat(){ /* 静态版无后端，在线头像功能省略 */ }
+
+/* 轮询同步他人修改（静态版：只读轻量版本号行，有变化才拉全量） */
+async function poll(){
+  try{
+    const j=await CM.pollDoc(DOC_ID, serverRev);
+    if(j.unchanged) return;
+    if(j.deleted){ document.body.innerHTML='<div style="padding:60px;text-align:center;font-size:18px;color:#7a8699">文档已被删除 <a href="./">返回文档中心</a></div>'; return; }
+    serverRev=j.rev;
+    if(dirtyCount>0){
+      // 本地有未保存修改，且云端被他人更新 —— 进入冲突保护，不静默覆盖
+      conflictMode=true;
+      $('#conflictBar').style.display='flex';
+      setSync('dirty','云端已被他人更新');
+      return;
+    }
+    if(j.data){
+      state=j.data;
+      if(j.name) { docMeta.name=j.name; $('#docName').textContent=j.name; }
+      if(j.mode && j.mode!==docMeta.mode){ docMeta.mode=j.mode; applyModeUI(); }
+      render(); if(view==='edit') renderEdit();
+    }
+  }catch(e){ /* 静默：轮询失败不打断编辑 */ }
+}
+
+/* ============ 渲染（复刻原版） ============ */
+function renderTabs(){
+  let html=state.map((l,i)=>`<button class="tab ${i===activeTab?'active':''}" onclick="setTab(${i})" oncontextmenu="showLineMenu(event,${i})" title="点击切换 · 右键可重命名/删除产线">${esc(l.name)}</button>`).join("");
+  if(docMeta.mode!=='readonly') html+=`<button class="tab tab-add" onclick="openLineModal('add')" title="新增一条产线">＋ 新增产线</button>`;
+  $('#tabs').innerHTML=html;
+}
+function setTab(i){ activeTab=i; render(); heartbeat(); }
+
+/* ============ 产线管理：新增 / 重命名 / 删除 ============ */
+let lineModalAction=null, lineModalIdx=-1, lineCtxIdx=-1;
+function openLineModal(action,idx){
+  if(docMeta.mode==='readonly'){ toast('只读模式无法修改产线'); return; }
+  lineModalAction=action; lineModalIdx=Number.isInteger(idx)?idx:activeTab;
+  const cur=state[lineModalIdx]?state[lineModalIdx].name:'';
+  const cfg={
+    add:{title:'新增产线',val:'',tip:'新产线创建后为空。可在「数据修改」中新增记录，或导入该产线的 Excel。'},
+    rename:{title:'重命名产线',val:cur,tip:'仅修改「'+cur+'」的显示名称，数据不受影响。'},
+    del:{title:'删除产线',val:cur,tip:'将永久删除「'+cur+'」及其全部记录，此操作不可撤销。'}
+  }[action];
+  if(!cfg) return;
+  $('#lineModalTitle').textContent=cfg.title;
+  $('#lineModalInput').value=cfg.val;
+  $('#lineModalInput').style.display=action==='del'?'none':'';
+  $('#lineModalLabel').style.display=action==='del'?'none':'';
+  $('#lineModalTip').textContent=cfg.tip;
+  const yes=$('#lineModalYes');
+  yes.textContent=action==='del'?'YES，删除产线':'YES';
+  yes.classList.toggle('danger',action==='del');
+  $('#lineModal').style.display='block';
+  if(action!=='del') setTimeout(()=>{ const el=$('#lineModalInput'); el.focus(); el.select(); },50);
+}
+function closeLineModal(){ $('#lineModal').style.display='none'; }
+function confirmLineModal(){
+  const action=lineModalAction, idx=lineModalIdx, ln=state[idx];
+  if(!ln){ closeLineModal(); return; }
+  if(action==='del'){
+    if(state.length<=1){ closeLineModal(); toast('至少需要保留一条产线'); return; }
+    const old=ln.name;
+    if(commitOp({k:'delLine',p:[idx],name:old})){
+      activeTab=Math.max(0,Math.min(activeTab,state.length-1));
+      editLine=Math.max(0,Math.min(editLine,state.length-1));
+      toast('已删除产线「'+old+'」，请点击「保存」写入云端');
+    }
+    closeLineModal(); render(); if(view==='edit') renderEdit(); return;
+  }
+  const name=($('#lineModalInput').value||'').trim();
+  if(!name){ toast('请输入产线名称'); return; }
+  if(action==='add'){
+    commitOp({k:'addLine',v:name});
+    activeTab=state.length-1; editLine=state.length-1;
+    toast('已新增产线「'+name+'」，请点击「保存」写入云端');
+  }else if(action==='rename'){
+    if(name===ln.name){ closeLineModal(); return; }
+    if(commitOp({k:'setLine',p:[idx],v:name,oldName:ln.name})){
+      toast('已重命名为「'+name+'」，请点击「保存」写入云端');
+    }
+  }
+  closeLineModal(); render(); if(view==='edit') renderEdit();
+}
+$('#lineModal').addEventListener('click',e=>{ if(e.target.id==='lineModal') closeLineModal(); });
+function showLineMenu(ev,idx){
+  ev.preventDefault(); ev.stopPropagation();
+  lineCtxIdx=idx;
+  const m=$('#lineCtxMenu');
+  m.style.display='block';
+  m.style.left=Math.min(ev.clientX,window.innerWidth-170)+'px';
+  m.style.top=Math.min(ev.clientY,window.innerHeight-130)+'px';
+}
+function lineCtxAction(action){
+  $('#lineCtxMenu').style.display='none';
+  const idx=lineCtxIdx; if(idx<0) return;
+  if(action==='rename') openLineModal('rename',idx);
+  else if(action==='add') openLineModal('add');
+  else if(action==='del'){
+    if(state.length<=1){ toast('至少需要保留一条产线'); return; }
+    openLineModal('del',idx);
+  }
+  lineCtxIdx=-1;
+}
+function renderSummary(){
+  const line=state[activeTab]; if(!line) return;
+  let total=0,ok=0,fail=0,other=0;
+  (line.groups||[]).forEach(g=>(g.components||[]).forEach(c=>{ total++; const s=latestStatus(c);
+    if(s==='finished') ok++; else if(s==='failed') fail++; else other++; }));
+  const stats=[{num:total,label:"组件总数",cls:""},{num:ok,label:"完成 finished",cls:"ok"},{num:fail,label:"失败 failed",cls:"fail"},{num:other,label:"未判定",cls:"na"}];
+  $('#summary').innerHTML=stats.map(s=>`<div class="stat ${s.cls}"><div class="num">${s.num}</div><div class="label">${s.label}</div></div>`).join("");
+}
+function badge(status,date){
+  const cls=status==='finished'?'finished':status==='failed'?'failed':'na';
+  return `<span class="badge ${cls}">${date?`<span class="d">${esc(date)}</span>`:''}${esc(status||'—')}</span>`;
+}
+function compRow(c){
+  const recs=c.records.map(r=>`<div class="rec">${badge(r.status,r.date)}<span class="val">${r.value==null?'—':`<b>${r.value}</b>`}</span></div>`).join("");
+  return `<div class="comp"><div class="comp-name">${esc(c.name)}</div><div class="records">${recs}</div></div>`;
+}
+function render(){
+  renderTabs(); renderSummary();
+  if(!state[activeTab]){ $('#content').innerHTML='<div class="empty">暂无数据</div>'; return; }
+  const line=state[activeTab]; const q=query.trim().toLowerCase(); let html="";
+  if(!line.groups||!line.groups.length){ $('#content').innerHTML='<div class="empty">该产线暂无数据。请切换到「数据修改」新增记录，或导入该产线的 Excel。</div>'; return; }
+  line.groups.forEach(g=>{
+    const comps=g.components.filter(c=>{
+      const s=latestStatus(c);
+      if(filter==='finished'&&s!=='finished') return false;
+      if(filter==='failed'&&s!=='failed') return false;
+      if(filter==='other'&&(s==='finished'||s==='failed')) return false;
+      if(q&&!c.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if(!comps.length) return;
+    html+=`<div class="group"><div class="group-head"><span class="station">${esc(g.station)}</span><span class="count">${comps.length} 项</span></div>${comps.map(compRow).join("")}</div>`;
+  });
+  $('#content').innerHTML=html||'<div class="empty">没有符合条件的 Cylinder</div>';
+}
+
+/* ============ 编辑表 ============ */
+function allRows(){
+  const rows=[];
+  state.forEach((ln,li)=>(ln.groups||[]).forEach((g,si)=>(g.components||[]).forEach((c,ci)=>(c.records||[]).forEach((r,ri)=>rows.push({li,si,ci,ri,comp:c,rec:r})))));
+  return rows;
+}
+function filteredRows(){ return allRows().filter(r=>r.li===editLine); }
+function renderEdit(){
+  const sel=$('#editLineSel');
+  sel.innerHTML=state.map((l,i)=>`<option value="${i}" ${i===editLine?'selected':''}>${esc(l.name)}</option>`).join("");
+  const body=$('#editBody'); const rows=filteredRows();
+  body.innerHTML=rows.map((r,idx)=>{
+    const statusSel=`<select data-idx="${idx}" data-field="status"><option value="">—</option><option value="finished" ${r.rec.status==='finished'?'selected':''}>finished</option><option value="failed" ${r.rec.status==='failed'?'selected':''}>failed</option></select>`;
+    return `<tr data-idx="${idx}">
+      <td>${esc(state[r.li].groups[r.si].station)}</td>
+      <td><input type="text" value="${esc(r.comp.name)}" data-idx="${idx}" data-field="component"></td>
+      <td><input type="date" value="${r.rec.date||''}" data-idx="${idx}" data-field="date"></td>
+      <td>${statusSel}</td>
+      <td><input type="number" step="0.1" value="${r.rec.value==null?'':r.rec.value}" data-idx="${idx}" data-field="value"></td>
+    </tr>`;
+  }).join("");
+  body.querySelectorAll("input,select").forEach(el=>{ el.addEventListener("input",onEdit); el.addEventListener("change",onEdit); });
+  body.querySelectorAll("tr").forEach(tr=>tr.addEventListener("contextmenu",e=>{
+    e.preventDefault(); currentCtxIdx=+tr.dataset.idx;
+    const menu=$('#ctxMenu'); menu.style.display="block"; menu.style.left=e.clientX+"px"; menu.style.top=e.clientY+"px";
+  }));
+}
+function setEditLine(i){ editLine=+i; renderEdit(); }
+function onEdit(e){
+  const idx=+e.target.dataset.idx, field=e.target.dataset.field, row=filteredRows()[idx];
+  if(!row) return;
+  let v=e.target.value;
+  if(field==='component') commitOp({k:'set',p:[row.li,row.si,row.ci,-1,'component'],v});
+  else if(field==='date') commitOp({k:'set',p:[row.li,row.si,row.ci,row.ri,'date'],v});
+  else if(field==='status') commitOp({k:'set',p:[row.li,row.si,row.ci,row.ri,'status'],v});
+  else if(field==='value') commitOp({k:'set',p:[row.li,row.si,row.ci,row.ri,'value'],v});
+}
+function delRecord(idx){
+  const row=filteredRows()[idx]; if(!row) return;
+  commitOp({k:'delRec',p:[row.li,row.si,row.ci,row.ri]}); renderEdit();
+}
+function addRecord(){
+  const ln=state[editLine]; if(!ln) return;
+  const gi=Math.max(0,(ln.groups||[]).length-1);
+  if(!ln.groups||!ln.groups.length){ commitOp({k:'addGroup',p:[editLine],v:'—'}); }
+  commitOp({k:'addComp',p:[editLine,gi],v:'New_Component',rec:{date:'',status:'',value:null}});
+  setTimeout(renderEdit,60);
+}
+function insertRecord(anchorIdx,where){
+  const a=filteredRows()[anchorIdx]; if(!a) return;
+  commitOp({k:'addRec',p:[a.li,a.si,a.ci],pos:where==='up'?'up':'down',idx:where==='down'?a.ri+1:undefined,v:{date:'',status:'',value:null}});
+  setTimeout(renderEdit,60);
+}
+function ctxAction(action){
+  $('#ctxMenu').style.display="none";
+  if(currentCtxIdx===null) return;
+  if(action==='del') delRecord(currentCtxIdx);
+  else if(action==='up') insertRecord(currentCtxIdx,'up');
+  else if(action==='down') insertRecord(currentCtxIdx,'down');
+  currentCtxIdx=null;
+}
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#ctxMenu')) $('#ctxMenu').style.display='none';
+  if(!e.target.closest('#lineCtxMenu')) $('#lineCtxMenu').style.display='none';
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){ $('#ctxMenu').style.display='none'; $('#lineCtxMenu').style.display='none'; closeLineModal(); }
+});
+
+/* ============ 视图切换 ============ */
+function applyModeUI(){
+  const ro=docMeta.mode==='readonly';
+  $('#navEdit').style.display=ro?'none':'';
+  $('#btnRO').style.display=ro?'none':'';
+  $('#btnSave').style.display=ro?'none':'';
+  $('#btnMode').textContent=ro?'设为可编辑':'设为只读';
+  $('#modeTag').textContent=ro?'只读':'可编辑';
+  $('#editToolbar').style.display=ro?'none':'';
+  if(ro&&view==='edit') switchView('view');
+}
+
+/* Ctrl+S / Cmd+S 保存 */
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
+    e.preventDefault();
+    if(docMeta.mode!=='readonly') saveDoc();
+  }
+});
+function switchView(v){
+  if(docMeta.mode==='readonly'&&v==='edit') return;
+  view=v;
+  $('#view').style.display=v==='view'?'':'none';
+  $('#edit').style.display=v==='edit'?'':'none';
+  $('#navView').classList.toggle('active',v==='view');
+  $('#navEdit').classList.toggle('active',v==='edit');
+  if(v==='edit') renderEdit();
+  heartbeat();
+}
+async function toggleMode(){
+  const next=docMeta.mode==='readonly'?'edit':'readonly';
+  try{
+    const j=await CM.patchDoc(DOC_ID,{mode:next});
+    if(j){ docMeta.mode=j.mode; applyModeUI(); toast('已切换为'+(next==='readonly'?'只读':'可编辑')); }
+    else toast('切换失败');
+  }catch(e){ toast('切换失败：网络异常'); }
+}
+function copyLink(){
+  const link=new URL('editor.html?id='+encodeURIComponent(DOC_ID), location.href).href;
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(()=>toast('协作链接已复制')).catch(()=>fb(link));
+  else fb(link);
+}
+function fb(t){ const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');toast('协作链接已复制');}catch(e){toast('复制失败');} ta.remove(); }
+
+/* ============ Excel 导入导出 ============ */
+async function exportXLSX(){
+  const head=["Line","Unit","Component","Date","Status","Value"]; const rows=[head];
+  allRows().forEach(r=>rows.push([state[r.li].name,state[r.li].groups[r.si].station,r.comp.name,r.rec.date||'',r.rec.status||'',r.rec.value==null?'':r.rec.value]));
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws["!cols"]=[{wch:16},{wch:22},{wch:32},{wch:12},{wch:10},{wch:8}];
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Monitor");
+  XLSX.writeFile(wb,(docMeta.name||'Cylinder-Monitor')+'.xlsx');
+}
+async function onFilePick(e){
+  const file=e.target.files[0]; if(!file) return;
+  try{
+    const buf=await file.arrayBuffer(); const wb=XLSX.read(buf);
+    const newState=CMImporter.aggregate(CMImporter.parseWorkbook(wb),state);
+    commitOp({k:'replace',v:newState});
+    activeTab=0; editLine=0; setTimeout(()=>{render();renderEdit();},60);
+    toast('Excel 已导入到编辑器，请点击「保存」写入云端');
+  }catch(err){ toast('解析失败：'+err.message); }
+  e.target.value='';
+}
+
+/* ============ 只读版生成 ============ */
+function currentSnapshot(){
+  return state.map(ln=>({name:ln.name,groups:ln.groups.map(g=>({station:g.station,components:g.components.map(c=>({name:c.name,records:c.records.map(r=>({date:r.date||'',status:r.status||'',value:r.value==null?null:r.value}))}))}))}));
+}
+function openReadonlyModal(){
+  const code=roTemplateText.replace('/*__DATA__*/[]',JSON.stringify(currentSnapshot(),null,2)).replace(/%%CLOSE_SCRIPT%%/g,'<\/script>');
+  $('#roCode').value=code; $('#roModal').style.display='block';
+}
+function closeReadonlyModal(){ $('#roModal').style.display='none'; }
+function copyReadonlyCode(){
+  const ta=$('#roCode'); ta.select();
+  navigator.clipboard.writeText(ta.value).then(()=>{const b=event.target,o=b.textContent;b.textContent='已复制';setTimeout(()=>b.textContent=o,1500);}).catch(()=>document.execCommand('copy'));
+}
+function downloadReadonlyHTML(){
+  const blob=new Blob([$('#roCode').value],{type:'text/html;charset=utf-8'}); const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=(docMeta.name||'Cylinder-Monitor')+'-只读.html'; a.click(); URL.revokeObjectURL(a.href);
+}
+$('#roModal').addEventListener('click',e=>{ if(e.target.id==='roModal') closeReadonlyModal(); });
+$('#search').addEventListener('input',e=>{ query=e.target.value; render(); });
+document.querySelectorAll('.chip').forEach(ch=>ch.addEventListener('click',()=>{
+  document.querySelectorAll('.chip').forEach(x=>x.classList.remove('active')); ch.classList.add('active'); filter=ch.dataset.f; render();
+}));
+
+/* ============ 初始化 ============ */
+async function init(){
+  try{
+    if(!DOC_ID){ document.body.innerHTML='<div style="padding:60px;text-align:center;font-size:18px;color:#7a8699">链接缺少文档 ID <a href="./">返回文档中心</a></div>'; return; }
+    const [doc,tpl]=await Promise.all([CM.getDoc(DOC_ID),fetch('js/ro-template.txt').then(r=>r.text())]);
+    if(!doc){ document.body.innerHTML='<div style="padding:60px;text-align:center;font-size:18px;color:#7a8699">文档不存在或已被删除 <a href="./">返回文档中心</a></div>'; return; }
+    docMeta=doc; state=doc.data; serverRev=doc.rev||0;
+    roTemplateText=tpl;
+    $('#docName').textContent=docMeta.name;
+    applyModeUI();
+    $('#navView').classList.add('active');
+    render();
+    setInterval(poll,5000);
+  }catch(e){ toast('加载失败：'+e.message); }
+}
+init();
+</script>
+</body>
+</html>
