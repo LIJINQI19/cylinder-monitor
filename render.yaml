@@ -1,0 +1,20 @@
+# Render Blueprint —— 一键部署 Cylinder Monitor 在线协作版
+# 用法：把本项目推送到 GitHub，在 Render 选择 "New > Blueprint"，指向含此文件的仓库即可。
+services:
+  - type: web
+    name: cylinder-monitor
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # 下列三个变量请在 Render 控制台填入你自己的 Supabase 项目信息（见部署指南）
+      - key: DATA_BACKEND
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false   # 需手动填写：https://<你的项目>.supabase.co
+      - key: SUPABASE_KEY
+        sync: false   # 需手动填写：Supabase 的 anon/public key
